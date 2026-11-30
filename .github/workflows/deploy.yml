@@ -25,9 +25,7 @@ jobs:
           node-version: 22
 
       - name: Pasang paket
-        run: |
-          npm install --legacy-peer-deps
-          npx expo install --fix
+        run: npm install --legacy-peer-deps
 
       - name: Build web
         env:

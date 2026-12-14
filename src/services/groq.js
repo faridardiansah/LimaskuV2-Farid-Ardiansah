@@ -1,77 +1,8 @@
-faridardiansah
-LimaskuV2-Farid-Ardiansah
-Repository navigation
-Code
-Issues
-Pull requests
-Agents
-Actions
-Projects
-Wiki
-Security and quality
-Insights
-Settings
-LimaskuV2-Farid-Ardiansah/src/services
-/
-groq.js
-in
-main
-
-Edit
-
-Preview
-Indent mode
-
-Spaces
-Indent size
-
-2
-Line wrap mode
-
-No wrap
-Editing groq.js file contents
-1
-2
-3
-4
-5
-6
-7
-8
-9
-10
-11
-12
-13
-14
-15
-16
-17
-18
-19
-20
-21
-22
-23
-24
-25
-26
-27
-28
-29
-30
-31
-32
-33
-34
-35
-36
 import { Platform } from 'react-native';
 
-// Dibaca dari file .env (variabel EXPO_PUBLIC_* ditanam saat bundling).
-const API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY;
-const MODEL = process.env.EXPO_PUBLIC_GROQ_MODEL || 'openai/gpt-oss-120b';
-const URL = 'https://api.groq.com/openai/v1/chat/completions';
+// API key TIDAK ada di aplikasi lagi. Key disimpan di Cloudflare Worker.
+const URL = 'https://limasku-ai.alokgg18.workers.dev';
+const MODEL = 'openai/gpt-oss-120b';
 
 export const MODEL_NAME = MODEL;
 
@@ -95,11 +26,66 @@ export class GroqError extends Error {
   }
 }
 
-async function post(body, signal) {
-  return fetch(URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + API_KEY },
-    body: JSON.stringify(body),
-    signal,
-  });
-Use Control + Shift + m to toggle the tab key moving focus. Alternatively, use esc then tab to move to the next interactive element on the page.
+async function explain(res) {
+  if (res.status === 401) return 'API key di Cloudflare tidak valid.';
+  if (res.status === 403) return 'Akses ditolak oleh server perantara.';
+  if (res.status === 429) return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.';
+  if (res.status >= 500) return 'Server sedang bermasalah. Coba lagi sebentar lagi.';
+  return 'Permintaan gagal (' + res.status + ').';
+}
+
+export async function streamChat(history, { onToken, signal }) {
+  const canStream = Platform.OS === 'web' && typeof ReadableStream !== 'undefined';
+
+  let res;
+  try {
+    res = await fetch(URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
+        stream: canStream,
+      }),
+      signal,
+    });
+  } catch (e) {
+    if (e.name === 'AbortError') throw e;
+    throw new GroqError('Tidak bisa terhubung ke server. Periksa koneksi internetmu.', 0);
+  }
+  if (!res.ok) throw new GroqError(await explain(res), res.status);
+
+  if (!canStream || !res.body || !res.body.getReader) {
+    const j = await res.json();
+    const text = j?.choices?.[0]?.message?.content || '';
+    onToken(text);
+    return text;
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let full = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split('\n');
+    buffer = lines.pop();
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (data === '[DONE]') return full;
+      try {
+        const piece = JSON.parse(data)?.choices?.[0]?.delta?.content;
+        if (piece) {
+          full += piece;
+          onToken(piece);
+        }
+      } catch (e) {
+        // potongan JSON tidak lengkap: abaikan
+      }
+    }
+  }
+  return full;
+}

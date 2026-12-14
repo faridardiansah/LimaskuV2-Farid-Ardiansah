@@ -1,3 +1,71 @@
+faridardiansah
+LimaskuV2-Farid-Ardiansah
+Repository navigation
+Code
+Issues
+Pull requests
+Agents
+Actions
+Projects
+Wiki
+Security and quality
+Insights
+Settings
+LimaskuV2-Farid-Ardiansah/src/services
+/
+groq.js
+in
+main
+
+Edit
+
+Preview
+Indent mode
+
+Spaces
+Indent size
+
+2
+Line wrap mode
+
+No wrap
+Editing groq.js file contents
+1
+2
+3
+4
+5
+6
+7
+8
+9
+10
+11
+12
+13
+14
+15
+16
+17
+18
+19
+20
+21
+22
+23
+24
+25
+26
+27
+28
+29
+30
+31
+32
+33
+34
+35
+36
 import { Platform } from 'react-native';
 
 // Dibaca dari file .env (variabel EXPO_PUBLIC_* ditanam saat bundling).
@@ -34,89 +102,4 @@ async function post(body, signal) {
     body: JSON.stringify(body),
     signal,
   });
-}
-
-async function explain(res) {
-  let detail = '';
-  try {
-    const j = await res.json();
-    detail = j?.error?.message || '';
-  } catch (e) {}
-  if (res.status === 401) return 'API key Groq tidak valid. Periksa EXPO_PUBLIC_GROQ_API_KEY di file .env lalu jalankan ulang dengan: npx expo start -c --web';
-  if (res.status === 404) return 'Model tidak ditemukan. Periksa EXPO_PUBLIC_GROQ_MODEL di file .env.';
-  if (res.status === 429) return 'Terlalu banyak permintaan ke Groq. Tunggu sebentar lalu coba lagi.';
-  if (res.status >= 500) return 'Server Groq sedang bermasalah. Coba lagi sebentar lagi.';
-  return 'Permintaan gagal (' + res.status + ').' + (detail ? ' ' + detail : '');
-}
-
-/**
- * Kirim percakapan ke Groq. Di web memakai streaming (SSE) supaya jawaban muncul
- * kata demi kata; di perangkat lain memakai respons biasa.
- * onToken(teksBaru) dipanggil setiap ada potongan teks.
- */
-export async function streamChat(history, { onToken, signal }) {
-  if (!API_KEY) {
-    throw new GroqError('API key belum diatur. Isi EXPO_PUBLIC_GROQ_API_KEY di file .env lalu jalankan: npm run setup', 0);
-  }
-
-  const canStream = Platform.OS === 'web' && typeof ReadableStream !== 'undefined';
-  const base = {
-    model: MODEL,
-    messages: [{ role: 'system', content: SYSTEM_PROMPT }, ...history],
-    temperature: 0.5,
-    max_completion_tokens: 4096,
-    reasoning_effort: 'low',
-    include_reasoning: false,
-    stream: canStream,
-  };
-
-  let res;
-  try {
-    res = await post(base, signal);
-    if (res.status === 400) {
-      // Jaga-jaga bila parameter opsional tidak didukung: ulangi tanpa parameter tersebut.
-      const { reasoning_effort, include_reasoning, ...plain } = base;
-      res = await post(plain, signal);
-    }
-  } catch (e) {
-    if (e.name === 'AbortError') throw e;
-    throw new GroqError('Tidak bisa terhubung ke Groq. Periksa koneksi internetmu.', 0);
-  }
-  if (!res.ok) throw new GroqError(await explain(res), res.status);
-
-  if (!canStream || !res.body || !res.body.getReader) {
-    const j = await res.json();
-    const text = j?.choices?.[0]?.message?.content || '';
-    onToken(text);
-    return text;
-  }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder('utf-8');
-  let buffer = '';
-  let full = '';
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split('\n');
-    buffer = lines.pop();
-    for (const raw of lines) {
-      const line = raw.trim();
-      if (!line.startsWith('data:')) continue;
-      const data = line.slice(5).trim();
-      if (data === '[DONE]') return full;
-      try {
-        const delta = JSON.parse(data)?.choices?.[0]?.delta;
-        const piece = delta?.content; // bagian "reasoning" sengaja diabaikan
-        if (piece) {
-          full += piece;
-          onToken(piece);
-        }
-      } catch (e) {
-        // potongan JSON tidak lengkap: abaikan
-      }
-    }
-  }
-  return full;
-}
+Use Control + Shift + m to toggle the tab key moving focus. Alternatively, use esc then tab to move to the next interactive element on the page.
